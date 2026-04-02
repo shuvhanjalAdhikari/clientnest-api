@@ -1,21 +1,34 @@
-from sentence_transformers import SentenceTransformer
-from functools import lru_cache
+import os
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+HF_API_URL = "https://router.huggingface.co/hf-inference/models/sentence-transformers/all-MiniLM-L6-v2/pipeline/feature-extraction"
 
 
-@lru_cache(maxsize=1)
-def get_model() -> SentenceTransformer:
-    """Load model once and cache it for the lifetime of the process."""
-    return SentenceTransformer("all-MiniLM-L6-v2")
+def get_headers() -> dict:
+    token = os.environ.get("HF_TOKEN", "")
+    return {"Authorization": f"Bearer {token}"}
 
 
 def embed_text(text: str) -> list[float]:
     """Embed a single string — used for query embedding at search time."""
-    model = get_model()
-    return model.encode(text).tolist()
+    response = requests.post(
+        HF_API_URL,
+        headers=get_headers(),
+        json={"inputs": text, "options": {"wait_for_model": True}},
+    )
+    response.raise_for_status()
+    return response.json()
 
 
 def embed_chunks(chunks: list[str]) -> list[list[float]]:
-    """Embed a list of text chunks in one batched call — used at upload time."""
-    model = get_model()
-    embeddings = model.encode(chunks, batch_size=32, show_progress_bar=False)
-    return [e.tolist() for e in embeddings]
+    """Embed a list of text chunks — used at upload time."""
+    response = requests.post(
+        HF_API_URL,
+        headers=get_headers(),
+        json={"inputs": chunks, "options": {"wait_for_model": True}},
+    )
+    response.raise_for_status()
+    return response.json()
